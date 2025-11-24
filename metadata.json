@@ -1,0 +1,7 @@
+{
+  "name": "Teach Transformations",
+  "description": "A culturally responsive lesson planning assistant that generates plans, resources, assessments, and provides AI-driven teaching feedback.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}

@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { LessonRequest, LessonArtifacts, AppState, SavedLesson } from './types';
-import { generateLessonPlanContent, generateSupportingArtifacts } from './services/geminiService';
+import { LessonRequest, LessonArtifacts, AppState, SavedLesson, ProgressiveLessonPlan } from './types';
+import { generateLessonPlanContent, generateSupportingArtifacts, generateProgressiveLessonPlan } from './services/geminiService';
 import { getUserProfile, getTeachingHistorySummary, saveLesson } from './services/storageService';
+import { getPreviousLessonContext, exportLessonPlanToGoogleDocs } from './services/googleDriveService';
 import InputSection from './components/InputSection';
 import ArtifactViewer from './components/ArtifactViewer';
 import TranscriptFeedback from './components/TranscriptFeedback';
 import UserProfileComponent from './components/UserProfile';
 import Dashboard from './components/Dashboard';
 import Button from './components/Button';
+import ProgressiveMemory from './components/ProgressiveMemory';
 
 const App: React.FC = () => {
   const [appState, setAppState] = useState<AppState>(AppState.API_KEY_SELECTION);
@@ -23,6 +25,9 @@ const App: React.FC = () => {
     slideDeck: [],
     visualAids: [],
   });
+
+  // Progressive Memory State
+  const [progressivePlan, setProgressivePlan] = useState<ProgressiveLessonPlan | null>(null);
 
   // Initialization Check (API Key + Profile)
   useEffect(() => {
@@ -118,6 +123,49 @@ const App: React.FC = () => {
     setAppState(AppState.VIEWING);
   };
 
+  const handleProgressiveMemoryGeneration = async (transcript: string) => {
+    try {
+      setAppState(AppState.GENERATING_PROGRESSIVE);
+
+      // Fetch previous lesson context from Google Drive
+      let previousContext = null;
+      try {
+        previousContext = await getPreviousLessonContext();
+      } catch (error) {
+        console.warn('Could not fetch previous lesson context from Google Drive:', error);
+        // Continue anyway - the AI can work without previous context
+      }
+
+      // Generate progressive lesson plan
+      const plan = await generateProgressiveLessonPlan({
+        previousPlan: previousContext?.projectedNextSteps || previousContext?.content,
+        currentTranscript: transcript,
+        previousLessonDate: previousContext?.date,
+        previousFileName: previousContext?.fileName,
+      });
+
+      // Try to export to Google Docs (optional - may fail if not configured)
+      try {
+        const docId = await exportLessonPlanToGoogleDocs(
+          plan.observation,
+          plan.pivot,
+          plan.tomorrowsPlan
+        );
+        plan.googleDocId = docId;
+      } catch (error) {
+        console.warn('Could not export to Google Docs:', error);
+        // Continue anyway - the plan is still generated
+      }
+
+      setProgressivePlan(plan);
+      setAppState(AppState.PROGRESSIVE_MEMORY);
+    } catch (error) {
+      console.error('Failed to generate progressive lesson plan:', error);
+      setAppState(AppState.PROGRESSIVE_MEMORY);
+      alert('Failed to generate progressive lesson plan. Please check your API key and try again.');
+    }
+  };
+
   const renderContent = () => {
     switch (appState) {
       case AppState.API_KEY_SELECTION:
@@ -153,10 +201,14 @@ const App: React.FC = () => {
 
       case AppState.DASHBOARD:
         return (
-          <Dashboard 
+          <Dashboard
             onCreateNew={() => setAppState(AppState.INPUT)}
             onEditProfile={() => setAppState(AppState.PROFILE_CREATION)}
             onViewLesson={handleViewLesson}
+            onProgressiveMemory={() => {
+              setProgressivePlan(null); // Reset previous plan
+              setAppState(AppState.PROGRESSIVE_MEMORY);
+            }}
           />
         );
 
@@ -213,13 +265,44 @@ const App: React.FC = () => {
       case AppState.FEEDBACK:
         return (
           <div className="animate-fade-in-up">
-             <TranscriptFeedback 
-               lessonPlan={artifacts.lessonPlan} 
+             <TranscriptFeedback
+               lessonPlan={artifacts.lessonPlan}
                onBack={() => setAppState(AppState.VIEWING)}
              />
           </div>
         );
-      
+
+      case AppState.PROGRESSIVE_MEMORY:
+        return (
+          <div className="animate-fade-in-up">
+            <ProgressiveMemory
+              onGenerate={handleProgressiveMemoryGeneration}
+              onBack={() => setAppState(AppState.DASHBOARD)}
+              generatedPlan={progressivePlan}
+              isGenerating={false}
+            />
+          </div>
+        );
+
+      case AppState.GENERATING_PROGRESSIVE:
+        return (
+          <div className="flex flex-col items-center justify-center h-[60vh] space-y-6 text-center animate-pulse">
+            <div className="text-6xl">🎯</div>
+            <h2 className="text-2xl font-bold text-orange-600">Analyzing Your Class...</h2>
+            <p className="text-slate-500 max-w-md">
+              Comparing yesterday's plan with today's reality.
+              Building tomorrow's lesson with progressive memory...
+            </p>
+            <div className="flex gap-2 text-xs text-slate-400">
+              <span>⚡ Reading previous lesson</span>
+              <span>→</span>
+              <span>🔍 Analyzing gaps</span>
+              <span>→</span>
+              <span>✨ Creating tomorrow's plan</span>
+            </div>
+          </div>
+        );
+
       default:
         return null;
     }

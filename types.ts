@@ -49,6 +49,8 @@ export enum AppState {
   GENERATING_EXTRAS = 'GENERATING_EXTRAS',
   VIEWING = 'VIEWING',
   FEEDBACK = 'FEEDBACK',
+  PROGRESSIVE_MEMORY = 'PROGRESSIVE_MEMORY',
+  GENERATING_PROGRESSIVE = 'GENERATING_PROGRESSIVE',
 }
 
 export type ArtifactType = 'lessonPlan' | 'teacherNotes' | 'studentNotes' | 'assessment' | 'rubric' | 'slideDeck' | 'visualAids';
@@ -59,4 +61,29 @@ export interface FeedbackResult {
   areasForImprovement: string[];
   culturalResponsivenessAnalysis: string;
   generalFeedback: string;
+}
+
+// Progressive Memory Types
+export interface ProgressiveLessonPlan {
+  observation: string;
+  pivot: string;
+  tomorrowsPlan: string;
+  googleDocId?: string;
+}
+
+export interface ProgressiveMemoryContext {
+  previousPlan?: string;
+  currentTranscript: string;
+  previousLessonDate?: Date;
+  previousFileName?: string;
+}
+
+export interface TranscriptUpload {
+  type: 'text' | 'pdf' | 'audio';
+  content: string; // For text/pdf this is the transcript text, for audio it's base64
+  fileName?: string;
+  metadata?: {
+    size: number;
+    uploadDate: Date;
+  };
 }

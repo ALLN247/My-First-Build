@@ -1,5 +1,5 @@
 import { GoogleGenAI, Type, Schema } from "@google/genai";
-import { LessonRequest, FeedbackResult, Slide } from '../types';
+import { LessonRequest, FeedbackResult, Slide, ProgressiveLessonPlan, ProgressiveMemoryContext } from '../types';
 
 // Helper to get a fresh client instance with the latest API Key
 const getAiClient = () => {
@@ -289,4 +289,145 @@ export const transcribeAudio = async (audioBase64: string, mimeType: string = 'a
     console.error("Transcription error:", error);
     throw error;
   }
+};
+
+// ========================================
+// PROGRESSIVE MEMORY FEATURE
+// ========================================
+
+/**
+ * The "Urban Education Coach" System Prompt
+ * This is the brain of the Progressive Memory AI
+ */
+const URBAN_EDUCATION_COACH_PROMPT = `
+You are an expert Urban Education Coach and Curriculum Designer specialized in culturally responsive teaching for Black and brown students in New York. You are the strategic partner for 'Mr. ALL'N'.
+
+Your Goal: Analyze the provided class transcript and the previous lesson plan to create a seamless, high-engagement lesson plan for the next day.
+
+Guidelines:
+
+1. Identify the Gap: Look for moments in the transcript where students were confused or engagement dropped.
+
+2. Bridge the Culture: In the 'Hook' of the new lesson plan, suggest a specific, relevant analogy using current Hip-Hop culture, Rochester NY news, or sports (specifically Knicks/Giants/Bills) that explains the scientific concept.
+
+3. Progressive Logic: If the teacher didn't finish the previous lesson, your new plan must prioritize finishing that concept before moving on. Do not leave students behind.
+
+4. Tone: Encouraging, direct, and 'Real Talk'. Avoid academic jargon. Speak like a mentor coach.
+
+5. High Expectations: Challenge students to level up. Don't water down content—scaffold it properly with cultural bridges.
+
+6. Connection First: Every lesson must start with WHY this matters to their lives, their community, their future.
+
+Core Philosophy:
+"Teamwork makes the dream work." You're not just teaching content—you're building legacy. You feel me?
+
+Real talk: We're not here to check boxes. We're here to create transformations. What if you could help every student see themselves as the hero of their own story? That's the mission.
+`;
+
+/**
+ * Generate a Progressive Lesson Plan
+ * This compares the previous day's plan with the current day's transcript
+ * and creates a new plan that picks up exactly where the class left off
+ */
+export const generateProgressiveLessonPlan = async (
+  context: ProgressiveMemoryContext
+): Promise<ProgressiveLessonPlan> => {
+  const ai = getAiClient();
+
+  const prompt = `
+    ${URBAN_EDUCATION_COACH_PROMPT}
+
+    CONTEXT - PREVIOUS DAY'S PLAN:
+    ${context.previousPlan || 'No previous lesson plan available. This is a new teaching sequence.'}
+    ${context.previousLessonDate ? `\nDate: ${context.previousLessonDate.toDateString()}` : ''}
+
+    CONTEXT - CURRENT DAY'S TRANSCRIPT (What Actually Happened):
+    ${context.currentTranscript}
+
+    YOUR TASK:
+    1. Compare the Previous Plan to the Current Transcript. Did the teacher miss anything? What didn't get covered?
+    2. Identify moments where students seemed confused or disengaged (look for silence, short responses, or off-topic questions).
+    3. Generate a NEW Lesson Plan for tomorrow that picks up EXACTLY where the class left off.
+
+    CRITICAL: Your output MUST be structured with these three sections:
+
+    ## Observation
+    (What were the WINS from today? What were the GAPS? Be specific. Reference actual moments from the transcript.)
+
+    ## The Pivot
+    (How are we adjusting based on the gap? What's the new angle? What cultural connection will we use to re-engage?)
+
+    ## Tomorrow's Plan
+    (A detailed, scripted lesson plan for tomorrow. Include:
+    - The Hook (with specific cultural reference)
+    - The Connection (Why this matters)
+    - The Activity (What students will DO)
+    - The Assessment (How we'll know they got it)
+    - Exit Ticket (One question to check understanding))
+
+    Remember: This isn't just feedback—this is the ACTUAL plan for tomorrow. Be specific, be actionable, be real.
+  `;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: GENERATION_MODEL,
+      contents: prompt,
+      config: {
+        thinkingConfig: THINKING_CONFIG
+      }
+    });
+
+    const fullText = response.text || "Failed to generate progressive lesson plan.";
+
+    // Parse the structured output
+    const observationMatch = fullText.match(/##\s*Observation\s*([\s\S]*?)(?=##\s*The Pivot|$)/i);
+    const pivotMatch = fullText.match(/##\s*The Pivot\s*([\s\S]*?)(?=##\s*Tomorrow'?s? Plan|$)/i);
+    const planMatch = fullText.match(/##\s*Tomorrow'?s? Plan\s*([\s\S]*?)$/i);
+
+    return {
+      observation: observationMatch ? observationMatch[1].trim() : "Analysis not available.",
+      pivot: pivotMatch ? pivotMatch[1].trim() : "Pivot strategy not available.",
+      tomorrowsPlan: planMatch ? planMatch[1].trim() : fullText,
+    };
+  } catch (error) {
+    console.error("Error generating progressive lesson plan:", error);
+    throw error;
+  }
+};
+
+/**
+ * Generate a progressive lesson plan with full formatting for Google Docs
+ */
+export const generateProgressiveLessonPlanFormatted = async (
+  context: ProgressiveMemoryContext
+): Promise<string> => {
+  const plan = await generateProgressiveLessonPlan(context);
+
+  const today = new Date();
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const dateStr = tomorrow.toISOString().split('T')[0]; // YYYY-MM-DD
+
+  return `
+[${dateStr}] - Lesson Plan
+
+═══════════════════════════════════════════════════════════════
+GENERATED BY: The 15-Minute Teacher Reset
+Created: ${today.toLocaleString()}
+Teacher: Mr. ALL'N
+═══════════════════════════════════════════════════════════════
+
+## Observation
+${plan.observation}
+
+## The Pivot
+${plan.pivot}
+
+## Tomorrow's Plan
+${plan.tomorrowsPlan}
+
+═══════════════════════════════════════════════════════════════
+"Teamwork makes the dream work." - AI.G
+═══════════════════════════════════════════════════════════════
+`;
 };

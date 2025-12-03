@@ -7,9 +7,10 @@ interface DashboardProps {
   onCreateNew: () => void;
   onEditProfile: () => void;
   onViewLesson: (lesson: SavedLesson) => void;
+  onProgressiveMemory?: () => void;
 }
 
-const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onEditProfile, onViewLesson }) => {
+const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onEditProfile, onViewLesson, onProgressiveMemory }) => {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [lessons, setLessons] = useState<SavedLesson[]>([]);
 
@@ -45,6 +46,36 @@ const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onEditProfile, onVie
           <Button onClick={onCreateNew}>+ New Lesson</Button>
         </div>
       </div>
+
+      {/* Progressive Memory CTA */}
+      {onProgressiveMemory && (
+        <div className="bg-gradient-to-r from-yellow-400 via-orange-400 to-red-400 rounded-2xl p-8 shadow-xl text-white relative overflow-hidden">
+          <div className="absolute top-0 right-0 text-9xl opacity-20">⚡</div>
+          <div className="relative z-10">
+            <div className="flex items-center gap-3 mb-3">
+              <span className="text-4xl">🎯</span>
+              <h2 className="text-2xl font-black">Progressive Memory: The 15-Minute Reset</h2>
+            </div>
+            <p className="text-white text-lg mb-6 max-w-2xl">
+              Upload today's class transcript and get tomorrow's lesson plan instantly.
+              The AI remembers where you left off and creates a seamless continuation.
+            </p>
+            <div className="flex gap-4">
+              <Button
+                onClick={onProgressiveMemory}
+                className="bg-white text-orange-600 hover:bg-slate-100 font-bold shadow-lg"
+                size="lg"
+              >
+                Start 15-Minute Reset →
+              </Button>
+              <div className="bg-white/20 backdrop-blur px-4 py-2 rounded-lg flex items-center gap-2 text-sm">
+                <span className="font-bold">New!</span>
+                <span>AI-Powered Progressive Planning</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Stats / Learning Arc */}
       {lessons.length > 0 && (
